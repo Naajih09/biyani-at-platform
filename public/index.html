@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biyani AT Platform — USSD, Debt Agent, Voice Trader</title>
+<meta name="description" content="Run your business by USSD, SMS, WhatsApp and voice call. No smartphone needed. Built on Africa's Talking APIs.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#052e22;color:#fff}
+header{padding:20px}h1{margin:0;font-size:26px}.sub{opacity:.85}main{max-width:560px;margin:auto;padding:0 16px 40px}
+.card{background:#fff;color:#052e22;border-radius:18px;padding:16px;margin:14px 0}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}button{background:#0a7c5c;color:#fff;border:0;border-radius:999px;padding:11px 16px;font-weight:700;cursor:pointer}
+button.alt{background:#e6f4ef;color:#052e22}.screen{background:#111;color:#7CFC9A;font-family:monospace;white-space:pre-wrap;border-radius:14px;padding:16px;min-height:150px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.keys button{background:#e6f4ef;color:#052e22;font-size:18px}
+input,select{width:100%;padding:12px;border:1px solid #ccc;border-radius:12px;margin:6px 0;font-size:16px}
+.bubble{background:#e6f4ef;border-radius:14px;padding:12px;margin:8px 0;white-space:pre-wrap}.stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
+small{opacity:.75}a{color:#ffd166}
+</style></head><body>
+<header><h1>Biyani AT Platform</h1><p class="sub">USSD books · SMS/WhatsApp debt agent · Voice trader<br>No smartphone. No data. Just dial, text, or call.</p></header>
+<main>
+<div class="tabs">
+<button onclick="show('ussd')">📱 USSD</button><button onclick="show('debt')">💬 Debt Agent</button>
+<button onclick="show('voice')">📞 Voice</button><button onclick="show('dash')">📊 Books</button></div>
+
+<section id="ussd" class="card"><h2>1. USSD Biyani Books</h2><p>Dial <b>*384#</b> on any phone. Try the simulator:</p>
+<div class="screen" id="screen">Press Dial</div>
+<div class="keys" id="keys"></div>
+<p><button onclick="dial()">Dial *384#</button> <button class="alt" onclick="sendUssd('')">Reset</button></p>
+<input id="ussdInput" placeholder="Type reply e.g. Amina"><button onclick="sendUssd(document.getElementById('ussdInput').value)">Send</button>
+<small>Live callback: POST /api/ussd (Africa's Talking USSD format)</small></section>
+
+<section id="debt" class="card" hidden><h2>2. Debt Collector Agent</h2>
+<select id="lang"><option value="pidgin">Pidgin</option><option value="ha">Hausa</option><option value="en">English</option></select>
+<button onclick="remind()">Send reminder SMS + WhatsApp</button><div id="debtOut"></div>
+<input id="reply" placeholder="Customer replies: PAID / TOMORROW / STOP"><button onclick="replyAgent()">Simulate reply</button>
+<small>Callbacks: POST /api/sms · POST /api/whatsapp</small></section>
+
+<section id="voice" class="card" hidden><h2>3. Voice Call Trader</h2>
+<p>Call, speak Hausa/Pidgin/English. Try:</p>
+<input id="voiceText" value="I sold 2 bags rice to Amina for 84000, she paid 50000">
+<button onclick="voice()">🎙 Speak / Send</button> <button class="alt" onclick="voiceQ('who owes me')">Who owes me?</button>
+<div id="voiceOut"></div><small>Callback: POST /api/voice returns Africa's Talking Voice XML</small></section>
+
+<section id="dash" class="card" hidden><h2>Your Books</h2><div id="dashOut">Loading…</div>
+<button class="alt" onclick="loadDash()">Refresh</button></section>
+
+<p><small>Sandbox mode: no money spent, no live shortcode. Add AT_USERNAME + AT_API_KEY to go live. Part of <a href="https://biyani.com.ng">Biyani</a> · NaajihBiz</small></p>
+</main><script>
+let ussdText='';
+function show(id){['ussd','debt','voice','dash'].forEach(x=>document.getElementById(x).hidden=x!==id);if(id==='dash')loadDash()}
+const keys=document.getElementById('keys');
+[1,2,3,4,5,6,7,8,9,'*',0,'#'].forEach(k=>{let b=document.createElement('button');b.textContent=k;b.onclick=()=>sendUssd(String(k));keys.appendChild(b)});
+async function post(u,b){let r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r}
+async function dial(){ussdText='';let r=await post('/api/ussd',{text:'',phoneNumber:'+2348000000000',serviceCode:'*384#',sessionId:'sim'});screen.textContent=await r.text()}
+async function sendUssd(v){if(v===''){ussdText='';screen.textContent='Press Dial';return}ussdText=ussdText?ussdText+'*'+v:v;let r=await post('/api/ussd',{text:ussdText,phoneNumber:'+2348000000000'});screen.textContent=await r.text();document.getElementById('ussdInput').value=''}
+async function remind(){let r=await post('/api/agent',{action:'remind',index:0,lang:lang.value});let d=await r.json();debtOut.innerHTML='<div class="bubble">'+d.msg+'<br><small>SMS + WhatsApp queued (sandbox simulated)</small></div>'}
+async function replyAgent(){let r=await post('/api/agent',{action:'reply',text:reply.value});let d=await r.json();debtOut.innerHTML+='<div class="bubble">Agent: '+d.reply+'</div>'}
+async function voiceQ(q){voiceText.value=q;voice()}
+async function voice(){let r=await post('/api/agent',{text:voiceText.value});let d=await r.json();voiceOut.innerHTML='<div class="bubble">🔊 '+d.reply+'</div>';try{speechSynthesis.speak(new SpeechSynthesisUtterance(d.reply))}catch(e){}}
+async function loadDash(){let d=await(await fetch('/api/state')).json();dashOut.innerHTML=
+`<div class="stat"><span>Profit today</span><b>NGN ${d.profit.toLocaleString()}</b></div>
+<div class="stat"><span>Collected</span><b>NGN ${d.collected.toLocaleString()}</b></div>`+
+d.owed.map(s=>`<div class="stat"><span>${s.customer} owes</span><b>NGN ${s.balance.toLocaleString()}</b></div>`).join('')+
+d.stock.map(s=>`<div class="stat"><span>${s.item}</span><b>${s.qty}</b></div>`).join('')}
+</script></body></html>
